@@ -248,11 +248,11 @@ function unitSelectFields(v = {}, { disabled = false, lockPend = false, lockAsr 
         <option value="">— Pilih unit pendidikan —</option>
         ${pend.map((u) => `<option value="${u.id}" ${u.id === v.unit_pendidikan_id ? 'selected' : ''}>${esc(u.nama)}</option>`).join('')}
       </select></div>
-    <div class="field"><label for="f-unit_asrama_id">Asrama / Pondok</label>
+    <div class="field"><label for="f-unit_asrama_id">Asrama / Pondok <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">(opsional)</span></label>
       <select class="input" name="unit_asrama_id" id="f-unit_asrama_id" ${disabled || lockAsr ? 'disabled' : ''}>
-        <option value="">Tidak mukim di asrama</option>
+        <option value="">Tidak mondok (pulang-pergi)</option>
         ${asr.map((u) => `<option value="${u.id}" ${u.id === v.unit_asrama_id ? 'selected' : ''}>${esc(u.nama)}</option>`).join('')}
-      </select></div>`;
+      </select><div class="hint">Pilih asrama hanya jika santri akan mondok. Siswa yang tidak mondok cukup memilih unit pendidikan.</div></div>`;
 }
 
 const pickBiodata = (o) => Object.fromEntries(BIODATA_FIELDS.filter((k) => k in o).map((k) => [k, o[k]]));
@@ -274,7 +274,7 @@ function receiptHtml(d) {
         <dt>Tempat, Tgl Lahir</dt><dd>${esc(d.tempat_lahir || '-')}, ${fmtDate(d.tanggal_lahir)}</dd>
         <dt>Asal Sekolah</dt><dd>${esc(d.asal_sekolah || '-')}</dd>
         <dt>Unit Pendidikan</dt><dd>${esc(d.unit_pendidikan_nama || unitName(d.unit_pendidikan_id))}</dd>
-        <dt>Asrama</dt><dd>${esc(d.unit_asrama_nama || (d.unit_asrama_id ? unitName(d.unit_asrama_id) : 'Tidak mukim'))}</dd>
+        <dt>Asrama</dt><dd>${esc(d.unit_asrama_nama || (d.unit_asrama_id ? unitName(d.unit_asrama_id) : 'Tidak mondok'))}</dd>
         <dt>Nama Orang Tua</dt><dd>${esc(d.nama_ayah || '-')} / ${esc(d.nama_ibu || '-')}</dd>
         <dt>No. HP / WA</dt><dd>${esc(d.no_hp)}</dd>
         <dt>Tanggal Daftar</dt><dd>${fmtDate(d.created_at, true)}</dd>
@@ -429,14 +429,13 @@ async function pageDaftar() {
     form.addEventListener('input', save);
     document.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => {
       const pend = S.units.find((u) => u.jenis === 'pendidikan');
-      const asr = S.units.find((u) => u.jenis === 'asrama');
       Object.assign(data, {
         nama_lengkap: 'Muhammad Rizki Ramadhan', jenis_kelamin: 'L', nik: '3516012304140002', nisn: '0141234567',
         tempat_lahir: 'Mojokerto', tanggal_lahir: '2014-04-23', anak_ke: '2', jumlah_saudara: '3', asal_sekolah: "MI Mamba'ul Ulum",
         rt: '002', rw: '001', alamat: 'Dsn. Awang-awang', desa: 'Awang-awang', kecamatan: 'Mojosari', kabupaten: 'Mojokerto', provinsi: 'Jawa Timur', kode_pos: '61382',
         no_kk: '3516010101100003', nama_ayah: 'Abdul Ghofur', nik_ayah: '3516011203800001', pendidikan_ayah: 'SMA/MA/SMK', pekerjaan_ayah: 'Petani', hp_ayah: '081333444555',
         nama_ibu: 'Siti Maryam', nik_ibu: '3516014507850002', pendidikan_ibu: 'SMP/MTs', pekerjaan_ibu: 'Pedagang', hp_ibu: '081333444666', penghasilan: '2-5 juta',
-        unit_pendidikan_id: data.unit_pendidikan_id || pend?.id || '', unit_asrama_id: data.unit_asrama_id || asr?.id || '', no_hp: data.no_hp || '081333444555',
+        unit_pendidikan_id: data.unit_pendidikan_id || pend?.id || '', unit_asrama_id: data.unit_asrama_id || '', no_hp: data.no_hp || '081333444555',
         ...Object.fromEntries(Object.entries(data).filter(([, v]) => v)),
       });
       cur = Number(b.dataset.jump); render(); window.scrollTo(0, 0);
@@ -536,7 +535,7 @@ async function pageAkun(tab = 'status') {
         <div class="card"><h3>${ic('graduation-cap')} Unit Pendidikan</h3><p style="margin:0 0 8px"><b>${esc(d.unit_pendidikan_nama || '-')}</b></p>${badge(d.status_pendidikan)}
           <p class="small" style="margin:10px 0 0">${msg[d.status_pendidikan]}</p>
           ${d.catatan_pendidikan ? `<div class="verify-box mt small"><b>Catatan panitia:</b><br>${esc(d.catatan_pendidikan)}</div>` : ''}</div>
-        <div class="card"><h3>${ic('house')} Asrama</h3><p style="margin:0 0 8px"><b>${esc(d.unit_asrama_nama || 'Tidak mukim di asrama')}</b></p>
+        <div class="card"><h3>${ic('house')} Asrama</h3><p style="margin:0 0 8px"><b>${esc(d.unit_asrama_nama || 'Tidak mondok')}</b></p>
           ${d.unit_asrama_id ? `${badge(d.status_asrama)}<p class="small" style="margin:10px 0 0">${msg[d.status_asrama]}</p>
           ${d.catatan_asrama ? `<div class="verify-box mt small"><b>Catatan pengurus asrama:</b><br>${esc(d.catatan_asrama)}</div>` : ''}` : '<span class="muted small">—</span>'}</div>
       </div>
@@ -860,7 +859,7 @@ function openPendaftar(id, tab = 'detail') {
     ['Ayah', `${d.nama_ayah || '-'} (${d.pekerjaan_ayah || '-'})`], ['NIK Ayah', d.nik_ayah], ['Pendidikan Ayah', d.pendidikan_ayah], ['HP Ayah', d.hp_ayah],
     ['Ibu', `${d.nama_ibu || '-'} (${d.pekerjaan_ibu || '-'})`], ['NIK Ibu', d.nik_ibu], ['Pendidikan Ibu', d.pendidikan_ibu], ['HP Ibu', d.hp_ibu],
     ['Wali', d.nama_wali ? `${d.nama_wali} (${d.hubungan_wali || '-'})` : '-'], ['Penghasilan', d.penghasilan],
-    ['No. HP / WA', d.no_hp], ['Email', d.email], ['Unit Pendidikan', d.unit_pendidikan?.nama], ['Asrama', d.unit_asrama?.nama || 'Tidak mukim'],
+    ['No. HP / WA', d.no_hp], ['Email', d.email], ['Unit Pendidikan', d.unit_pendidikan?.nama], ['Asrama', d.unit_asrama?.nama || 'Tidak mondok'],
     ['Tanggal Daftar', fmtDate(d.created_at, true)], ['Terakhir Diubah', fmtDate(d.updated_at, true)],
   ];
   let body;

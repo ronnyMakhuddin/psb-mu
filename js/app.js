@@ -731,9 +731,10 @@ const statusOf = (d) => (S.staff?.role === 'operator_asrama' ? d.status_asrama :
 // DASHBOARD
 // ---------------------------------------------------------------------
 async function adminDashboard() {
-  staffLayout('dashboard', 'Dashboard', loadingHtml);
+  staffLayout('dashboard', 'Dashboard', loadingHtml, `<button class="btn btn-gold btn-sm" id="laporan">${ic('file-text')} Laporan PDF</button>`);
   let list = [];
   try { list = await S.api.listPendaftar(); } catch (e) { toast(e.message, 'error'); }
+  document.getElementById('laporan').onclick = () => openLaporan(list);
   const cnt = (s) => list.filter((d) => statusOf(d) === s).length;
   const L = list.filter((d) => d.jenis_kelamin === 'L').length;
   const P = list.filter((d) => d.jenis_kelamin === 'P').length;
@@ -785,9 +786,10 @@ let pendaftarCache = [];
 
 async function adminPendaftar() {
   staffLayout('pendaftar', 'Data Pendaftar', loadingHtml,
-    `<button class="btn btn-outline btn-sm" id="export">${ic('download')} Export CSV</button>`);
+    `<button class="btn btn-gold btn-sm" id="laporan">${ic('file-text')} Laporan PDF</button><button class="btn btn-outline btn-sm" id="export">${ic('download')} Export CSV</button>`);
   try { pendaftarCache = await S.api.listPendaftar(); } catch (e) { toast(e.message, 'error'); pendaftarCache = []; }
   document.getElementById('export').onclick = () => exportCsv(filtered());
+  document.getElementById('laporan').onclick = () => openLaporan(filtered(), filterNote());
   const units = isAdmin() ? S.units : [];
   setView(`
     <div class="card">
@@ -811,6 +813,15 @@ function filtered() {
     && (!PF.unit || d.unit_pendidikan_id === PF.unit || d.unit_asrama_id === PF.unit)
     && (!PF.status || (S.staff.role === 'admin' ? (d.status_pendidikan === PF.status || d.status_asrama === PF.status) : statusOf(d) === PF.status))
     && (!PF.jk || d.jenis_kelamin === PF.jk));
+}
+
+function filterNote() {
+  const f = [];
+  if (PF.unit) f.push(unitName(PF.unit));
+  if (PF.status) f.push(`Status ${STATUS_LABEL[PF.status]}`);
+  if (PF.jk) f.push(jk(PF.jk));
+  if (PF.q) f.push(`Pencarian "${PF.q}"`);
+  return f.join(', ');
 }
 
 function renderTable() {
@@ -947,6 +958,167 @@ function exportCsv(rows) {
   a.download = `pendaftar-psb-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------------------------------------------------------------------
+// LAPORAN PDF (untuk yayasan)
+// ---------------------------------------------------------------------
+const LAP_KEY = 'psb_laporan_ttd';
+function lapPrefs() {
+  try { return JSON.parse(localStorage.getItem(LAP_KEY)) || {}; } catch { return {}; }
+}
+
+function openLaporan(rows, filterNote = '') {
+  if (!rows.length) { toast('Tidak ada data untuk dilaporkan', 'error'); return; }
+  const p = { tempat: 'Mojokerto', jabatan: 'Ketua Panitia PSB', nama: '', jabatan2: "Ketua Yayasan Induk Mamba'ul Ulum", nama2: '', ...lapPrefs() };
+  const m = openModal({
+    title: `${ic('file-text')} Laporan Data Pendaftar (PDF)`,
+    body: `<form id="lap-f" class="form-grid">
+      <div class="field full small muted" style="margin:0">${rows.length} pendaftar akan dilaporkan${filterNote ? ` (${esc(filterNote)})` : ''}. Atur filter di halaman Data Pendaftar untuk mempersempit isi laporan.</div>
+      <div class="field"><label>Isi laporan</label><select class="input" name="isi">
+        <option value="semua">Rekapitulasi + daftar pendaftar</option>
+        <option value="rekap">Rekapitulasi saja</option>
+        <option value="daftar">Daftar pendaftar saja</option></select></div>
+      <div class="field"><label>Urutkan daftar</label><select class="input" name="urut">
+        <option value="unit">Dikelompokkan per unit pendidikan</option>
+        <option value="nomor">Nomor pendaftaran</option>
+        <option value="nama">Nama (A-Z)</option></select></div>
+      <div class="field"><label>Tempat penandatanganan</label><input class="input" name="tempat" value="${esc(p.tempat)}"></div>
+      <div class="field"><label>Tanggal laporan</label><input class="input" type="date" name="tanggal" value="${new Date().toISOString().slice(0, 10)}"></div>
+      <div class="field"><label>Jabatan penanda tangan 1</label><input class="input" name="jabatan" value="${esc(p.jabatan)}"></div>
+      <div class="field"><label>Nama penanda tangan 1</label><input class="input" name="nama" value="${esc(p.nama)}" placeholder="Boleh dikosongkan"></div>
+      <div class="field"><label>Jabatan penanda tangan 2 <span class="muted small">(opsional)</span></label><input class="input" name="jabatan2" value="${esc(p.jabatan2)}"></div>
+      <div class="field"><label>Nama penanda tangan 2</label><input class="input" name="nama2" value="${esc(p.nama2)}" placeholder="Boleh dikosongkan"></div>
+    </form>`,
+    foot: `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="lap-go">${ic('eye')} Lihat Laporan</button>`,
+  });
+  m.querySelector('#lap-go').onclick = () => {
+    const o = formData(m.querySelector('#lap-f'));
+    try { localStorage.setItem(LAP_KEY, JSON.stringify({ tempat: o.tempat, jabatan: o.jabatan, nama: o.nama, jabatan2: o.jabatan2, nama2: o.nama2 })); } catch { /* abaikan */ }
+    showLaporan(laporanHtml(rows, { ...o, filterNote }));
+  };
+}
+
+function showLaporan(html) {
+  const m = openModal({
+    title: `${ic('file-text')} Pratinjau Laporan`, size: 'xl',
+    body: '<iframe id="lap-frame" title="Laporan" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:12px;background:#fff"></iframe>',
+    foot: `<span class="small muted grow">Di jendela cetak pilih <b>Simpan sebagai PDF</b>.</span><button class="btn btn-outline" data-close>Tutup</button><button class="btn btn-gold" id="lap-print">${ic('printer')} Cetak / Simpan PDF</button>`,
+  });
+  const fr = m.querySelector('#lap-frame');
+  fr.srcdoc = html;
+  m.querySelector('#lap-print').onclick = () => { fr.contentWindow.focus(); fr.contentWindow.print(); };
+}
+
+function laporanHtml(rows, o) {
+  const st = S.settings || {};
+  const role = S.staff?.role;
+  const unitsP = S.units.filter((u) => u.jenis === 'pendidikan');
+  const unitsA = S.units.filter((u) => u.jenis === 'asrama');
+  const scoped = role !== 'admin' && S.staff?.unit_id;
+  const rel = (list, key) => list.filter((u) => (scoped ? u.id === S.staff.unit_id : true) && (u.aktif || rows.some((d) => d[key] === u.id)));
+  const n = (x) => (x ? x : '-');
+  const rekapRow = (label, list, sKey, kuota) => {
+    const c = (s) => list.filter((d) => d[sKey] === s).length;
+    return `<tr><td class="l">${esc(label)}</td><td>${n(list.filter((d) => d.jenis_kelamin === 'L').length)}</td><td>${n(list.filter((d) => d.jenis_kelamin === 'P').length)}</td>
+      <td><b>${list.length}</b></td><td>${kuota ?? '-'}</td><td>${n(c('menunggu'))}</td><td>${n(c('diverifikasi'))}</td><td>${n(c('diterima'))}</td><td>${n(c('ditolak'))}</td></tr>`;
+  };
+  const rekapTable = (title, head, body, total) => `<h3>${title}</h3>
+    <table class="rk"><thead><tr><th class="l">${head}</th><th>L</th><th>P</th><th>Jumlah</th><th>Kuota</th><th>Menunggu</th><th>Diverifikasi</th><th>Diterima</th><th>Ditolak</th></tr></thead>
+    <tbody>${body}</tbody>${total ? `<tfoot>${total}</tfoot>` : ''}</table>`;
+
+  const showP = role !== 'operator_asrama';
+  const showA = role !== 'operator_pendidikan';
+  let rekap = '';
+  if (o.isi !== 'daftar') {
+    const uP = rel(unitsP, 'unit_pendidikan_id');
+    const uA = rel(unitsA, 'unit_asrama_id');
+    const noA = rows.filter((d) => !d.unit_asrama_id);
+    const withA = rows.filter((d) => d.unit_asrama_id);
+    rekap = `<div class="sum">
+        <div><span>Total pendaftar</span><b>${rows.length}</b></div>
+        <div><span>Laki-laki</span><b>${rows.filter((d) => d.jenis_kelamin === 'L').length}</b></div>
+        <div><span>Perempuan</span><b>${rows.filter((d) => d.jenis_kelamin === 'P').length}</b></div>
+        ${showA ? `<div><span>Mondok di asrama</span><b>${withA.length}</b></div>` : ''}
+        ${showA && role === 'admin' ? `<div><span>Tidak mondok</span><b>${noA.length}</b></div>` : ''}
+      </div>
+      ${showP && uP.length ? rekapTable('A. Rekapitulasi per Unit Pendidikan', 'Unit Pendidikan',
+        uP.map((u) => rekapRow(u.nama, rows.filter((d) => d.unit_pendidikan_id === u.id), 'status_pendidikan', u.kuota || '-')).join(''),
+        uP.length > 1 ? rekapRow('Jumlah', rows.filter((d) => uP.some((u) => u.id === d.unit_pendidikan_id)), 'status_pendidikan', uP.reduce((a, u) => a + (u.kuota || 0), 0) || '-').replace('<td class="l">', '<td class="l"><b>').replace('</td>', '</b></td>') : '') : ''}
+      ${showA && uA.length ? rekapTable(`${showP ? 'B' : 'A'}. Rekapitulasi per Asrama`, 'Asrama',
+        uA.map((u) => rekapRow(u.nama, rows.filter((d) => d.unit_asrama_id === u.id), 'status_asrama', u.kuota || '-')).join('')
+        + (role === 'admin' ? `<tr class="mute"><td class="l">Tidak mondok (pulang-pergi)</td><td>${n(noA.filter((d) => d.jenis_kelamin === 'L').length)}</td><td>${n(noA.filter((d) => d.jenis_kelamin === 'P').length)}</td><td><b>${noA.length}</b></td><td colspan="5">-</td></tr>` : ''), '') : ''}`;
+  }
+
+  let daftar = '';
+  if (o.isi !== 'rekap') {
+    const sorted = [...rows].sort((a, b) => (o.urut === 'nama' ? String(a.nama_lengkap).localeCompare(String(b.nama_lengkap), 'id')
+      : String(a.no_pendaftaran).localeCompare(String(b.no_pendaftaran))));
+    const tbl = (list) => `<table class="ls"><thead><tr><th>No</th><th>No. Daftar</th><th class="l">Nama Lengkap</th><th>L/P</th><th class="l">Tempat, Tgl Lahir</th><th class="l">Asal Sekolah</th><th class="l">Orang Tua (Ayah / Ibu)</th><th>No. HP</th>${role === 'admin' || o.urut !== 'unit' ? '<th class="l">Unit Pendidikan</th>' : ''}<th class="l">Asrama</th>${showP ? '<th>Status Pend.</th>' : ''}${showA ? '<th>Status Asrama</th>' : ''}</tr></thead>
+      <tbody>${list.map((d, i) => `<tr><td>${i + 1}</td><td class="nw">${esc(d.no_pendaftaran)}</td><td class="l">${esc(d.nama_lengkap)}</td><td>${esc(d.jenis_kelamin || '-')}</td>
+        <td class="l">${esc(d.tempat_lahir || '-')}, ${fmtDate(d.tanggal_lahir)}</td><td class="l">${esc(d.asal_sekolah || '-')}</td>
+        <td class="l">${esc(d.nama_ayah || '-')} / ${esc(d.nama_ibu || '-')}</td><td class="nw">${esc(d.no_hp || '-')}</td>
+        ${role === 'admin' || o.urut !== 'unit' ? `<td class="l">${esc(d.unit_pendidikan?.nama || unitName(d.unit_pendidikan_id))}</td>` : ''}
+        <td class="l">${d.unit_asrama_id ? esc(d.unit_asrama?.nama || unitName(d.unit_asrama_id)) : '<span class="mute">Tidak mondok</span>'}</td>
+        ${showP ? `<td>${esc(STATUS_LABEL[d.status_pendidikan] || '-')}</td>` : ''}${showA ? `<td>${d.unit_asrama_id ? esc(STATUS_LABEL[d.status_asrama] || '-') : '-'}</td>` : ''}</tr>`).join('')}</tbody></table>`;
+    const letter = o.isi === 'daftar' ? 'A' : (showP && showA && role === 'admin' ? 'C' : 'B');
+    if (o.urut === 'unit') {
+      const groups = [...unitsP.map((u) => [u.nama, sorted.filter((d) => d.unit_pendidikan_id === u.id)]),
+        ['Tanpa unit pendidikan', sorted.filter((d) => !unitsP.some((u) => u.id === d.unit_pendidikan_id))]].filter(([, l]) => l.length);
+      daftar = `<h3 class="${o.isi === 'semua' ? 'pb' : ''}">${letter}. Daftar Pendaftar</h3>` + groups.map(([nm, l]) => `<h4>${esc(nm)} <span>(${l.length} pendaftar)</span></h4>${tbl(l)}`).join('');
+    } else daftar = `<h3 class="${o.isi === 'semua' ? 'pb' : ''}">${letter}. Daftar Pendaftar</h3>${tbl(sorted)}`;
+  }
+
+  const tgl = o.tanggal ? new Date(o.tanggal + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const ttd = (jab, nama) => `<div class="sig"><div>${esc(jab)}</div><div class="sp"></div><div><b><u>${esc(nama || '( ................................................ )')}</u></b></div></div>`;
+  const scopeLbl = role !== 'admin' && S.staff?.unit ? ` · ${S.staff.unit.nama}` : '';
+
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Data Pendaftar PSB ${esc(st.tahun_ajaran || '')}</title>
+<style>
+  @page { size: A4 landscape; margin: 12mm 12mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 10.5px; margin: 0; padding: 16px; background: #fff; }
+  @media print { body { padding: 0; } }
+  .kop { display: flex; align-items: center; gap: 14px; border-bottom: 3px double #0f5132; padding-bottom: 8px; }
+  .kop img { width: 64px; height: 64px; object-fit: contain; }
+  .kop .t { flex: 1; text-align: center; }
+  .kop .t .y { font-size: 17px; font-weight: 800; color: #0f5132; letter-spacing: .3px; }
+  .kop .t .a { font-size: 11px; color: #333; }
+  .kop .sp { width: 64px; }
+  h1 { text-align: center; font-size: 14px; margin: 14px 0 2px; text-transform: uppercase; }
+  .sub { text-align: center; font-size: 11px; color: #333; margin-bottom: 12px; }
+  h3 { font-size: 12px; margin: 16px 0 6px; color: #0f5132; }
+  h4 { font-size: 11px; margin: 12px 0 4px; } h4 span { font-weight: 400; color: #555; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #666; padding: 3px 5px; text-align: center; vertical-align: top; }
+  th { background: #e7f1ea; font-weight: 700; }
+  thead { display: table-header-group; } tr { page-break-inside: avoid; }
+  .l { text-align: left; } .nw { white-space: nowrap; } .mute { color: #666; }
+  tfoot td { background: #f6f1df; }
+  .rk { width: auto; min-width: 70%; } .rk td, .rk th { padding: 4px 10px; }
+  .sum { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+  .sum div { border: 1px solid #b9d3c2; border-radius: 6px; padding: 6px 12px; background: #f3f8f4; }
+  .sum span { display: block; font-size: 10px; color: #444; } .sum b { font-size: 16px; color: #0f5132; }
+  .pb { page-break-before: auto; }
+  .ttd { display: flex; justify-content: space-between; margin-top: 22px; page-break-inside: avoid; }
+  .ttd .col { width: 38%; text-align: center; }
+  .sig .sp { height: 58px; }
+  .foot { margin-top: 14px; font-size: 9px; color: #666; }
+</style></head><body>
+  <div class="kop"><img src="/assets/logo.png" alt=""><div class="t">
+    <div class="y">YAYASAN INDUK MAMBA'UL ULUM</div>
+    <div class="a">${esc(st.alamat || 'Awang-awang, Mojosari, Mojokerto, Jawa Timur')}${st.kontak_wa ? ` · Telp/WA ${esc(st.kontak_wa)}` : ''}</div>
+    <div class="a"><b>Panitia Penerimaan Santri Baru (PSB)</b></div></div><div class="sp"></div></div>
+  <h1>Laporan Data Pendaftar Santri Baru</h1>
+  <div class="sub">Tahun Ajaran ${esc(st.tahun_ajaran || '-')}${st.gelombang ? ` · ${esc(st.gelombang)}` : ''}${esc(scopeLbl)}${o.filterNote ? ` · ${esc(o.filterNote)}` : ''}<br>Keadaan data per ${tgl}</div>
+  ${rekap}
+  ${daftar}
+  <div class="ttd">
+    <div class="col">${o.jabatan2 ? `<div>Mengetahui,</div>${ttd(o.jabatan2, o.nama2)}` : ''}</div>
+    <div class="col"><div>${esc(o.tempat || '')}${o.tempat ? ', ' : ''}${tgl}</div>${ttd(o.jabatan, o.nama)}</div>
+  </div>
+  <div class="foot">Dicetak dari aplikasi PSB Mamba'ul Ulum oleh ${esc(S.staff?.nama || S.staff?.email || '-')} pada ${fmtDate(new Date().toISOString(), true)}.</div>
+</body></html>`;
 }
 
 // ---------------------------------------------------------------------

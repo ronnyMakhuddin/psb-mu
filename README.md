@@ -12,6 +12,7 @@ Database **Neon Postgres** (gratis) dan hosting **Vercel**. Semua akses data lew
 
 **Admin**
 - Dashboard statistik, semua data pendaftar (cari, filter, verifikasi, edit, hapus, export CSV, hubungi via WhatsApp, cetak bukti).
+- **Laporan PDF untuk yayasan** (menu Dashboard / Pendaftar): kop yayasan, rekap per unit pendidikan & asrama (L/P, kuota, status), daftar pendaftar per unit, dan kolom tanda tangan. Mengikuti filter yang aktif; operator mendapat laporan unitnya saja.
 - Kelola unit pendidikan & asrama (kuota, aktif/nonaktif, link brosur, WhatsApp operator, Instagram, Facebook, TikTok, YouTube, website). Tombolnya tampil di kartu unit pada beranda.
 - Kelola akun petugas (tambah, ubah role/unit, reset password, hapus).
 - Pengumuman (umum atau per unit) dan pengaturan PSB (tahun ajaran, gelombang, buka/tutup pendaftaran, awalan nomor, WA panitia, info pendaftaran).
